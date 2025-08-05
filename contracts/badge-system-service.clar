@@ -79,7 +79,7 @@
   (let
     (
       (org-id (var-get next-org-id))
-      (current-block (block-height))
+      (current-block burn-block-height)
     )
     (asserts! (> (len name) u0) ERR_INVALID_INPUT)
     (asserts! (> (len description) u0) ERR_INVALID_INPUT)
@@ -113,7 +113,7 @@
     (
       (template-id (var-get next-badge-id))
       (org-id-result (map-get? organization-admins tx-sender))
-      (current-block (block-height))
+      (current-block burn-block-height)
     )
     (asserts! (is-some org-id-result) ERR_NOT_AUTHORIZED)
     (asserts! (> (len name) u0) ERR_INVALID_INPUT)
@@ -153,7 +153,7 @@
     (
       (template (unwrap! (map-get? badge-templates template-id) ERR_BADGE_NOT_FOUND))
       (org-id-result (map-get? organization-admins tx-sender))
-      (current-block (block-height))
+      (current-block burn-block-height)
       (badge-id (var-get next-badge-id))
     )
     (asserts! (is-some org-id-result) ERR_NOT_AUTHORIZED)
@@ -263,7 +263,7 @@
 (define-read-only (verify-badge (badge-id uint))
   (match (map-get? issued-badges badge-id)
     badge
-      (let (        (current-block (block-height)))
+      (let (        (current-block burn-block-height))
         (and
           (not (get is-revoked badge))
           (match (get expires-at badge)
@@ -284,17 +284,25 @@
 ;; Check if user has specific badge template
 (define-read-only (user-has-badge-template (user principal) (template-id uint))
   (let ((user-badge-ids (get-user-badges user)))
-    (is-some
-      (index-of?
-        (filter check-badge-template user-badge-ids)
-        template-id
-      )
+    (get found (fold check-user-has-template user-badge-ids { target-template: template-id, found: false }))
+  )
+)
+
+;; Helper function for checking if user has template (used with fold)
+(define-private (check-user-has-template (badge-id uint) (acc { target-template: uint, found: bool }))
+  (if (get found acc)
+    acc
+    (let ((badge-template-id (get-badge-template-id badge-id)))
+      {
+        target-template: (get target-template acc),
+        found: (is-eq badge-template-id (get target-template acc))
+      }
     )
   )
 )
 
-;; Helper function for filtering
-(define-private (check-badge-template (badge-id uint))
+;; Helper function to get template id from badge id
+(define-private (get-badge-template-id (badge-id uint))
   (match (map-get? issued-badges badge-id)
     badge (get template-id badge)
     u0
@@ -349,7 +357,7 @@
   (public-portfolio bool))
   (let
     (
-      (current-block (block-height))
+      (current-block burn-block-height)
       (existing-profile (map-get? user-profiles tx-sender))
     )
     (map-set user-profiles tx-sender {
@@ -373,7 +381,7 @@
 
     (map-set user-profiles tx-sender (merge profile {
       featured-badges: badge-ids,
-      updated-at: (block-height)
+      updated-at: burn-block-height
     }))
     (ok true)
   )
@@ -386,7 +394,7 @@
   (let
     (
       (badge (unwrap! (map-get? issued-badges badge-id) ERR_BADGE_NOT_FOUND))
-      (current-block (block-height))
+      (current-block burn-block-height)
       (endorsement-key { badge-id: badge-id, endorser: tx-sender })
     )
     ;; Can't endorse your own badge
